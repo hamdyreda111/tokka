@@ -44,9 +44,9 @@ const map=ride=>`<svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice"
 try{const s=JSON.parse(localStorage.getItem('tokka'));if(Array.isArray(s))log=s}catch(e){}
 function locate(){const no=()=>set({msg:'ماقدرتش أحدد مكانك. اسمح بالوصول للموقع أو اكتبه بإيدك.'});if(!navigator.geolocation)return no();navigator.geolocation.getCurrentPosition(p=>{from=p.coords.latitude.toFixed(4)+', '+p.coords.longitude.toFixed(4);set({msg:''})},no)}
 function set(o){({step=step,tab=tab,kind=kind,msg=msg}=o);draw()}
-const dest=x=>{to=x;draw()},type=x=>set({kind:x});
+const dest=x=>{to=x;draw()},setKind=x=>set({kind:x});
 function add(x){price=Math.max(10,price+x);draw()}
-function ask(){if(!to.trim())return set({msg:'اكتب رايح فين الأول.'});if(kind=='مشوارين')price=Math.max(price,30);set({step:'offers',msg:''})}
+function ask(){if(!to.trim()){document.getElementById('err').textContent='اكتب رايح فين الأول، أو اختار مكان.';return}if(kind=='مشوارين')price=Math.max(price,30);set({step:'offers',msg:''})}
 function take(n,p){driver=n;fare=p;chat=[];set({step:'ride',msg:''})}
 function say(t){chat.push(t);draw()}
 function rate(n){log.unshift({to,fare,n,driver,kind});try{localStorage.setItem('tokka',JSON.stringify(log))}catch(e){}to='';set({step:'ask',msg:'اتحفظت الرحلة، شكراً.'})}
@@ -61,7 +61,7 @@ function views(){
   const top=map()+card(btn(online?'متاح للطلبات':'مش متاح',"online=!online;draw()",online?'go wide':'wide'));
   return top+card(online&&step=='offers'?`<h2>طلب جديد</h2>${trip}<p>الراكب عارض ${price} ج</p><div class="row">${btn('اقبل',"take('إنت',price)",'go')}${btn('اطلب '+(price+5),"take('إنت',price+5)")}</div><small>في النموذج الراكب بيوافق على طول.</small>`:`<p>مفيش طلبات. ابعت طلب من شاشة الراكب وهيظهر هنا.</p>`)}
  if(step=='offers')return map()+card(`<h2>عروض السواقين</h2>${trip}<p>عرضك ${price} ج</p><div class="row">${btn('زود 5 ج','add(5)')}${btn('الغي الطلب',"set({step:'ask'})")}</div>`)+[['عم سيد','4.9',price,3],['محمود','4.7',price+5,2]].map(o=>card(`<div class="row"><div><b>${o[0]}</b> ${o[1]}★<br><small>على بعد ${o[3]} دقايق</small></div><span class="big">${o[2]} ج</span></div>${btn('اقبل العرض',`take('${o[0]}',${o[2]})`,'go wide')}`)).join('');
- return map()+card(`<input aria-label="منين" placeholder="منين؟" value="${esc(from)}" oninput="from=this.value">${btn('حدد مكاني','locate()','wide')}<input aria-label="على فين" placeholder="رايح فين؟" value="${esc(to)}" oninput="to=this.value">${pick(['السوق','الجامعة','المستشفى'],to,'dest')}<p>نوع المشوار</p>${pick(['عادي','مشوارين','بضاعة خفيفة'],kind,'type')}<div class="row">${btn('−5','add(-5)')}<span class="big">${price} ج</span>${btn('+5','add(5)')}</div>${btn('اطلب توكتوك','ask()','go wide')}`)}
+ return map()+card(`<input aria-label="منين" placeholder="منين؟" value="${esc(from)}" oninput="from=this.value">${btn('حدد مكاني','locate()','wide')}<input aria-label="على فين" placeholder="رايح فين؟" value="${esc(to)}" oninput="to=this.value">${pick(['السوق','الجامعة','المستشفى'],to,'dest')}<p>نوع المشوار</p>${pick(['عادي','مشوارين','بضاعة خفيفة'],kind,'setKind')}<div class="row">${btn('−5','add(-5)')}<span class="big">${price} ج</span>${btn('+5','add(5)')}</div>${btn('اطلب توكتوك','ask()','go wide')}<p id="err" role="alert" style="color:#d7263d;font-weight:700;margin:6px 0 0"></p>`)}
 function draw(){
  document.getElementById('role').textContent=role=='r'?'حوّل لسواق':'حوّل لراكب';
  document.getElementById('v').innerHTML=(msg?card(esc(msg)):'')+views()+'<p><small>نموذج تجريبي: الأسماء والأسعار والخريطة مش حقيقية.</small></p>';
