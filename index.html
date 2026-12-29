@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#181513">
+<title>تُكّة: توصيلتك في تكّة</title>
+<meta name="claude:search" content="نموذج تجريبي لتطبيق حجز توكتوك بالتفاوض على الأجرة، بشاشات للراكب والسواق ورحلات ومحادثة وأرباح. Tuk-tuk ride-hailing prototype, inDrive style.">
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f6f3ea;--card:#fff;--ink:#181513;--mute:#6b6358;--road:#fff;--land:#cfe3d4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#151310;--card:#25221d;--ink:#fff5da;--mute:#bdb29e;--road:#4a453c;--land:#23342b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#151310;--card:#25221d;--ink:#fff5da;--mute:#bdb29e;--road:#4a453c;--land:#23342b}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Cairo,Tahoma,sans-serif}
+main{max-width:400px;margin:auto;padding:12px 12px 90px}
+h1,h2,.big{font-family:Lalezar,Cairo,sans-serif;font-weight:400;margin:0}
+header,.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+header{background:#181513;color:#ffc812;border-radius:20px;padding:8px 14px;border-bottom:5px solid #ffc812}
+h1{font-size:2.2rem;line-height:1.2}
+button,input{font:700 .95rem Cairo,Tahoma,sans-serif;border:0;border-radius:14px;padding:10px;min-height:46px;background:var(--bg);color:var(--ink)}
+button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #0b7a75}
+.row>button{flex:1}.go{background:#ffc812;color:#181513}.on{background:#181513;color:#ffc812;outline:2px solid #ffc812}
+.wide{width:100%;font-size:1.15rem;margin-top:8px}
+input{width:100%;margin-bottom:8px}
+.card{background:var(--card);border-radius:20px;padding:14px;margin-top:10px}
+.big{font-size:2.8rem;text-align:center;min-width:120px}
+svg{display:block;width:100%;height:200px;background:var(--land);border-radius:20px;margin-top:10px}
+small{color:var(--mute)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;background:var(--card);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1}
+#lmap{height:260px;border-radius:20px;margin-top:10px;z-index:0;direction:ltr}
+#lmap[hidden]{display:none}
+.tk{font-size:30px;line-height:1;background:none;border:0}
+</style>
+</head>
+<body>
+<main><header><h1>تُكّة</h1><button id="role" class="go"></button></header><div id="lmap" aria-label="الخريطة"></div><div id="v"></div></main>
+<nav id="nav"></nav>
+<script>
+let role='r',tab='home',step='ask',price=20,from='موقعي الحالي',to='',kind='عادي',driver='',fare=0,online=true,msg='',chat=[],log=[];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const btn=(t,a,c='')=>`<button class="${c}" onclick="${a}">${t}</button>`;
+const card=h=>`<div class="card">${h}</div>`;
+const pick=(list,cur,fn)=>`<div class="row">${list.map(x=>btn(x,`${fn}('${x}')`,x==cur?'on':'')).join('')}</div>`;
+const map=()=>'';
+try{const s=JSON.parse(localStorage.getItem('tokka'));if(Array.isArray(s))log=s}catch(e){}
+let locMsg='';
+function locate(){
+ const say=t=>{locMsg=t;draw()};
+ if(!navigator.geolocation)return say('المتصفح ده مش بيدعم تحديد المكان.');
+ say('بحدد مكانك...');
+ navigator.geolocation.getCurrentPosition(p=>{
+  P=[p.coords.latitude,p.coords.longitude];from='موقعي الحالي';
+  if(M){A.setLatLng(P);M.setView(P,16)}
+  say('تم تحديد مكانك (دقة حوالي '+Math.round(p.coords.accuracy)+' متر).');
+ },e=>say(e.code==1?'الإذن مرفوض. فعّل الموقع لـ Safari من الإعدادات، وافتح التطبيق تاني.':e.code==3?'التحديد أخد وقت طويل. جرّب تاني جنب شباك.':'مش قادر أوصل لمكانك. اتأكد إن خدمات الموقع شغالة.'),{enableHighAccuracy:true,timeout:15000});
+}
+function set(o){({step=step,tab=tab,kind=kind,msg=msg}=o);draw()}
+const dest=x=>{to=x;D=null;draw()},setKind=x=>set({kind:x});
+function add(x){price=Math.max(10,price+x);draw()}
+function ask(){if(!to.trim()){document.getElementById('err').textContent='اكتب رايح فين الأول، أو اختار مكان.';return}if(kind=='مشوارين')price=Math.max(price,30);set({step:'offers',msg:''})}
+function take(n,p){driver=n;fare=p;chat=[];set({step:'ride',msg:''})}
+function say(t){chat.push(t);draw()}
+function rate(n){log.unshift({to,fare,n,driver,kind});try{localStorage.setItem('tokka',JSON.stringify(log))}catch(e){}to='';set({step:'ask',msg:'اتحفظت الرحلة، شكراً.'})}
+function share(){const t=`أنا في توكتوك مع ${driver} من ${from} إلى ${to}`;const fail=()=>set({msg:t});try{navigator.clipboard.writeText(t).then(()=>set({msg:'اتنسخت تفاصيل الرحلة، ابعتها لحد تثق فيه.'}),fail)}catch(e){fail()}}
+function views(){
+ const trip=`<b>من ${esc(from)} إلى ${esc(to)}</b><br><small>${kind}، كاش</small>`;
+ if(tab=='trips')return card('<h2>رحلاتك</h2>'+(log.length?log.map(x=>`<p>إلى ${esc(x.to)}: ${x.fare} ج، ${x.n}★ (${x.kind})</p>`).join(''):'<p>لسه مفيش رحلات. اطلب أول توكتوك من الرئيسية.</p>'));
+ if(tab=='me'){const mine=log.filter(x=>x.driver=='إنت');return role=='d'?card(`<h2>أرباحك</h2><div class="big">${mine.reduce((a,x)=>a+x.fare,0)} ج</div><p>${mine.length} رحلة في التجربة دي</p>`):card(`<h2>حسابك</h2><p>إجمالي اللي دفعته: ${log.reduce((a,x)=>a+x.fare,0)} ج</p><p><small>في النسخة الحقيقية: تسجيل بالموبايل، وأماكن محفوظة، وجهة اتصال للطوارئ.</small></p>`)}
+ if(step=='ride')return map(true)+card(`<h2>${role=='r'?esc(driver)+' في الطريق ليك':'روح للراكب'}</h2>${trip}<p>الأجرة ${fare} ج</p><div class="row">${btn('شارك الرحلة','share()')}${btn('طوارئ',"set({msg:'نموذج بس: مفيش أي حاجة اتبعتت. في خطر حقيقي كلّم 122.'})")}</div>${btn('الرحلة خلصت',"set({step:'rate',msg:''})",'go wide')}`)+card(`<b>المحادثة</b>${chat.map(t=>`<p>${t}</p>`).join('')}<div class="row">${['أنا مستني','فينك؟','خمس دقايق'].map(t=>btn(t,`say('${t}')`)).join('')}</div>`);
+ if(step=='rate')return card(`<h2>قيّم الرحلة</h2><div class="row">${[1,2,3,4,5].map(n=>btn(n+'★',`rate(${n})`)).join('')}</div>`);
+ if(role=='d'){
+  const top=map()+card(btn(online?'متاح للطلبات':'مش متاح',"online=!online;draw()",online?'go wide':'wide'));
+  return top+card(online&&step=='offers'?`<h2>طلب جديد</h2>${trip}<p>الراكب عارض ${price} ج</p><div class="row">${btn('اقبل',"take('إنت',price)",'go')}${btn('اطلب '+(price+5),"take('إنت',price+5)")}</div><small>في النموذج الراكب بيوافق على طول.</small>`:`<p>مفيش طلبات. ابعت طلب من شاشة الراكب وهيظهر هنا.</p>`)}
+ if(step=='offers')return map()+card(`<h2>عروض السواقين</h2>${trip}<p>عرضك ${price} ج</p><div class="row">${btn('زود 5 ج','add(5)')}${btn('الغي الطلب',"set({step:'ask'})")}</div>`)+[['عم سيد','4.9',price,3],['محمود','4.7',price+5,2]].map(o=>card(`<div class="row"><div><b>${o[0]}</b> ${o[1]}★<br><small>على بعد ${o[3]} دقايق</small></div><span class="big">${o[2]} ج</span></div>${btn('اقبل العرض',`take('${o[0]}',${o[2]})`,'go wide')}`)).join('');
+ return map()+card(`<input aria-label="منين" placeholder="منين؟" value="${esc(from)}" oninput="from=this.value">${btn('حدد مكاني','locate()','wide')}<p role="status" style="margin:4px 0;font-weight:700">${locMsg}</p><input aria-label="على فين" placeholder="رايح فين؟" value="${esc(to)}" oninput="to=this.value;showMap()">${pick(['السوق','الجامعة','المستشفى'],to,'dest')}<p>نوع المشوار</p>${pick(['عادي','مشوارين','بضاعة خفيفة'],kind,'setKind')}<div class="row">${btn('−5','add(-5)')}<span class="big">${price} ج</span>${btn('+5','add(5)')}</div>${btn('اطلب توكتوك','ask()','go wide')}<p id="err" role="alert" style="color:#d7263d;font-weight:700;margin:6px 0 0"></p>`)}
+const PIN='نقطة على الخريطة';
+let M,A,B,Ln,T,timer,D=null,P=[30.0444,31.2357];
+function initMap(){
+ if(!window.L){document.getElementById('lmap').textContent='الخريطة محتاجة إنترنت.';return}
+ M=L.map('lmap').setView(P,15);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M);
+ A=L.circleMarker(P,{radius:9,color:'#181513',fillColor:'#ffc812',fillOpacity:1}).addTo(M);
+ M.on('click',e=>{if(role!='r'||step!='ask')return;D=e.latlng;to=PIN;draw()});
+}
+function showMap(){
+ const el=document.getElementById('lmap');el.hidden=tab!='home'||step=='rate';
+ if(to!=PIN)D=null;
+ if(!M)return;
+ if(B){B.remove();Ln.remove();B=null}
+ if(D){B=L.circleMarker(D,{radius:9,color:'#fff',fillColor:'#d7263d',fillOpacity:1}).addTo(M);Ln=L.polyline([P,D],{color:'#d7263d',dashArray:'8'}).addTo(M)}
+ if(step!='ride'&&T){clearInterval(timer);T.remove();T=null}
+ if(el.hidden)return;
+ M.invalidateSize();
+ if(step=='ride'&&!T){let i=0;const s=[P[0]+.004,P[1]+.004];T=L.marker(s,{icon:L.divIcon({html:'🛺',className:'tk',iconSize:[32,32]})}).addTo(M);timer=setInterval(()=>{i++;T.setLatLng([s[0]-.004*i/80,s[1]-.004*i/80]);if(i>=80)clearInterval(timer)},100)}
+}
+function draw(){
+ document.getElementById('role').textContent=role=='r'?'حوّل لسواق':'حوّل لراكب';
+ document.getElementById('v').innerHTML=(msg?card(esc(msg)):'')+views()+'<p><small>نموذج تجريبي: الأسماء والأسعار مش حقيقية.</small></p>';
+ document.getElementById('nav').innerHTML=[['home','الرئيسية'],['trips','رحلاتي'],['me',role=='r'?'حسابي':'أرباحي']].map(x=>btn(x[1],`set({tab:'${x[0]}',msg:''})`,tab==x[0]?'on':'')).join('');
+ showMap();
+}
+document.getElementById('role').onclick=()=>{role=role=='r'?'d':'r';set({tab:'home',msg:''})};
+initMap();
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
